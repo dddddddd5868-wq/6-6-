@@ -81,24 +81,30 @@ class GameViewSet(viewsets.ModelViewSet):
         min_rating = self.request.query_params.get("min_rating")
         max_rating = self.request.query_params.get("max_rating")
         if min_rating is not None or max_rating is not None:
-            try:
-                min_value = Decimal(min_rating) if min_rating is not None else None
-                max_value = Decimal(max_rating) if max_rating is not None else None
-            except InvalidOperation:
-                raise ValidationError({"rating": "Укажите число от 0 до 10."})
+            rating_values = {}
+            for parameter in ("min_rating", "max_rating"):
+                raw_value = self.request.query_params.get(parameter)
+                if raw_value is None:
+                    continue
+                try:
+                    value = Decimal(raw_value)
+                except (InvalidOperation, ValueError):
+                    raise ValidationError({parameter: "Укажите число от 0 до 10."})
+                if not value.is_finite() or not Decimal("0") <= value <= Decimal("10"):
+                    raise ValidationError({parameter: "Рейтинг должен быть от 0 до 10."})
+                rating_values[parameter] = value
 
-            if any(value is not None and not value.is_finite() for value in (min_value, max_value)):
-                raise ValidationError({"rating": "Укажите конечное число от 0 до 10."})
-            if any(value is not None and not Decimal("0") <= value <= Decimal("10")
-                   for value in (min_value, max_value)):
-                raise ValidationError({"rating": "Рейтинг должен быть от 0 до 10."})
+            min_value = rating_values.get("min_rating")
+            max_value = rating_values.get("max_rating")
             if min_value is not None and max_value is not None and min_value > max_value:
-                raise ValidationError({"rating": "min_rating не может быть больше max_rating."})
+                raise ValidationError({
+                    "min_rating": "Минимальный рейтинг не может быть больше максимального."
+                })
 
             if min_value is not None:
-                queryset = queryset.filter(rating__gte=min_value) # GTE — Greater Than or Equal
+                queryset = queryset.filter(rating__gte=min_value)
             if max_value is not None:
-                queryset = queryset.filter(rating__lte=max_value) # LTE — Less Than or Equal
+                queryset = queryset.filter(rating__lte=max_value)
         return queryset.distinct()
 
 
